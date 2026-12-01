@@ -139,8 +139,10 @@ async function refresh(){
  if(refreshBusy)return;refreshBusy=true;
  try{
   const r=await fetch("/api/agent/status");const s=await r.json();if(!r.ok)throw Error(s.error||"APEX unavailable");latestStatus=s;
-  renderMarkets(s.market_choices,s.settings?.selected_symbol||"EUR/USD");
-  const selected=s.settings?.selected_symbol||"EUR/USD";activeSymbol=selected;
+  const configuredSymbol=s.settings?.selected_symbol||"EUR/USD";
+  const requestedSymbol=$("market").dataset.edited?$("market").value:configuredSymbol;
+  renderMarkets(s.market_choices,requestedSymbol);
+  const selected=configuredSymbol;activeSymbol=selected;
   if($("duration").value!==String(s.settings?.duration_seconds||600)&&!$("duration").dataset.edited)$("duration").value=String(s.settings?.duration_seconds||600);
   $("marketTitle").textContent=selected;
   const a=s.account||{};setText("balance",fmt(a.balance));setText("equity",fmt(a.equity));setText("unrealized",fmt(a.unrealized_pnl));
@@ -155,10 +157,10 @@ async function refresh(){
  finally{refreshBusy=false;}
 }
 $("duration").addEventListener("change",()=>{$("duration").dataset.edited="1";});
-$("market").addEventListener("change",()=>{$("settingsState").textContent="Unsaved market change";});
+$("market").addEventListener("change",()=>{$("market").dataset.edited="1";$("settingsState").textContent="Unsaved market change";});
 $("saveSettings").addEventListener("click",async()=>{
  const b=$("saveSettings");b.disabled=true;setText("settingsState","Saving…");
- try{const r=await fetch("/api/agent/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:$("market").value,duration_seconds:Number($("duration").value)})});const d=await r.json();if(!r.ok)throw Error(d.error||"Could not save settings");$("duration").dataset.edited="";setText("settingsState","Saved · "+d.duration_label);await refresh();}
+ try{const r=await fetch("/api/agent/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:$("market").value,duration_seconds:Number($("duration").value)})});const d=await r.json();if(!r.ok)throw Error(d.error||"Could not save settings");$("duration").dataset.edited="";$("market").dataset.edited="";setText("settingsState","Saved · "+d.duration_label);await refresh();}
  catch(e){setText("settingsState","Not saved: "+e.message);}
  finally{b.disabled=false;}
 });
