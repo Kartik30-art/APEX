@@ -164,7 +164,7 @@ $("saveSettings").addEventListener("click",async()=>{
 });
 $("fundButton").addEventListener("click",async()=>{
  const amount=Number($("fundAmount").value);if(!Number.isFinite(amount)||amount<=0||amount>100000000){setText("fundMessage","Enter a valid positive amount.");return;}
- if(!confirm("Add "+fmt(amount)+" virtual demo units to APEX? No real money will move."))return;
+ if(!window.confirm("Add "+fmt(amount)+" virtual demo units to APEX? No real money will move."))return;
  const b=$("fundButton");b.disabled=true;setText("fundMessage","Confirming virtual funds…");
  try{const r=await fetch("/api/agent/funds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({amount:String(amount)})});const d=await r.json();if(!r.ok)throw Error(d.error||"Funds not added");setText("fundMessage","Virtual demo funds added. Updated balance: "+fmt(d.balance));await refresh();}
  catch(e){setText("fundMessage","Not added: "+e.message);}
