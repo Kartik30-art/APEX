@@ -26,7 +26,12 @@ def test_agent_publishes_mt5_live_quote(tmp_path):
     tick = agent.add_tick("USD/JPY", "149.901", "149.903", "2026-12-01T12:00:00+00:00")
     assert tick["source"] == "MT5 broker quote"
     assert Decimal(tick["mid"]) == Decimal("149.902")
-    assert agent.chart("USD/JPY")["live_tick"] == tick
+    chart = agent.chart("USD/JPY")
+    assert chart["live_tick"] == tick
+    assert len(chart["bars"]) == 1
+    assert chart["bars"][0]["source"] == "MT5 live forming candle"
+    assert Decimal(str(chart["bars"][0]["high"])) >= Decimal("149.902")
+    assert Decimal(str(chart["bars"][0]["low"])) <= Decimal("149.902")
 
 
 def test_open_trade_stores_duration_and_can_be_closed(tmp_path):
