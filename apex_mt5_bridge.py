@@ -268,8 +268,9 @@ def main():
                 except Exception as exc:
                     print(f"WAITING TO SYNC MT5 CLOSE {trade_id[:12]}: {exc}")
 
-            # One-second polling is used for 5-second trades; longer durations poll every 5s.
-            time.sleep(1 if duration_default == 5 else POLL_SECONDS)
+            # Keep one-second polling while any current or pending trade uses a 5-second hold.
+            has_fast_trade = any(int(t.get("duration_seconds") or duration_default) <= 5 for t in apex_open.values())
+            time.sleep(1 if has_fast_trade else POLL_SECONDS)
     except KeyboardInterrupt:
         print("Bridge stopped by user. Existing MT5 demo positions are left protected by broker SL/TP.")
     finally:
