@@ -26,10 +26,10 @@ button{border:0;border-radius:9px;padding:10px 14px;background:var(--mint);color
 <div>
 <section class="panel">
  <div class="panelhead">
-  <div><div class="eyebrow">SELECTED MARKET · BROKER QUOTE OVERLAY</div><div class="marketname" id="marketTitle">EUR/USD</div><div class="hint" id="quoteLine">Waiting for MT5 quote…</div></div>
+  <div><div class="eyebrow">MODEL-SELECTED MARKET · BROKER QUOTE OVERLAY</div><div class="marketname" id="marketTitle">EUR/USD</div><div class="hint" id="quoteLine">Waiting for MT5 quote…</div></div>
   <span class="badge" id="chartStatus"><span class="light"></span>Starting</span>
  </div>
- <canvas id="chart" width="1500" height="620" aria-label="Candlestick chart with EMA overlays and latest MT5 quote"></canvas>
+ <canvas id="chart" width="1500" height="620" aria-label="candlestick chart used by the autonomous demo model"></canvas>
  <div class="chartfoot"><span class="hint" id="chartInfo">Candles: 15-minute interval · awaiting market data</span><span class="hint" id="chartSource">MT5 quote: not received</span></div>
 </section>
 <div class="metrics">
@@ -58,7 +58,7 @@ button{border:0;border-radius:9px;padding:10px 14px;background:var(--mint);color
 </section>
 <section class="panel">
  <h2>Add virtual demo funds</h2>
- <div class="fundrow"><input id="fundAmount" type="number" min="1" max="100000000" step="1" value="5000" aria-label="Amount of virtual demo funds"><button id="fundButton">Add funds</button></div>
+ <div class="fundrow"><input id="fundAmount" type="number" min="1" max="100000000" step="1" value="5000" aria-label="Amount of virtual demo funds"><button id="fundButton">Confirm demo funds</button></div>
  <div class="small" id="fundMessage" style="margin-top:9px">Virtual funds only. No payment or real money is involved.</div>
  <div class="notice">This amount changes APEX's internal paper-trading balance. It does not change the MT5 broker demo balance.</div>
 </section>
