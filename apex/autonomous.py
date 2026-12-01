@@ -130,6 +130,7 @@ class AutonomousDemoAgent:
         }
         self._events: list[dict] = []
         self._live_ticks: dict[str, dict] = {}
+        self._live_bars: dict[str, list[dict]] = {}
         self._init_db()
         self.shadow = ShadowLedger(self.path)
 
@@ -204,10 +205,30 @@ class AutonomousDemoAgent:
         parsed = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError("Tick timestamp must include a timezone")
+        mid = (bid_value + ask_value) / 2
         tick = {"symbol": symbol, "bid": str(bid_value), "ask": str(ask_value),
-                "mid": str((bid_value + ask_value) / 2), "timestamp": parsed.isoformat(), "source": "MT5 broker quote"}
+                "mid": str(mid), "timestamp": parsed.isoformat(), "source": "MT5 broker quote"}
+        bucket = int(parsed.timestamp() // BAR_SECONDS) * BAR_SECONDS
+        bucket_start = datetime.fromtimestamp(bucket, timezone.utc).isoformat()
+        price = float(mid)
         with self._lock:
             self._live_ticks[symbol] = tick
+            bars = self._live_bars.setdefault(symbol, [])
+            if bars and bars[-1]["timestamp"] == bucket_start:
+                bars[-1]["high"] = max(float(bars[-1]["high"]), price)
+                bars[-1]["low"] = min(float(bars[-1]["low"]), price)
+                bars[-1]["close"] = price
+            elif not bars or bucket > int(datetime.fromisoformat(bars[-1]["timestamp"]).timestamp()):
+                bars.append({"timestamp": bucket_start, "open": price, "high": price,
+                             "low": price, "close": price, "source": "MT5 live forming candle"})
+                del bars[:-240]
+            else:
+                # Late ticks may update an earlier in-memory bucket but never rewrite a newer close.
+                for bar in reversed(bars):
+                    if bar["timestamp"] == bucket_start:
+                        bar["high"] = max(float(bar["high"]), price)
+                        bar["low"] = min(float(bar["low"]), price)
+                        break
         return tick
 
     def close_trade(self, trade_id: str, exit_price: str, reason: str = "duration completed") -> dict:
@@ -414,8 +435,12 @@ class AutonomousDemoAgent:
     def chart(self, symbol: str):
         if symbol not in MARKET_TICKERS:
             raise ValueError("Symbol is not in the enabled market list")
-        bars = self._bars.get(symbol, [])
         with self._lock:
             live_tick = self._live_ticks.get(symbol)
+            live_bars = list(self._live_bars.get(symbol, []))
+        combined = {bar["timestamp"]: dict(bar) for bar in self._bars.get(symbol, [])}
+        for bar in live_bars:
+            combined[bar["timestamp"]] = dict(bar)
+        bars = [combined[k] for k in sorted(combined)][-240:]
         return {"symbol": symbol, "interval": INTERVAL, "bars": bars, "live_tick": live_tick,
-                "source": "Yahoo Finance public chart endpoint (unofficial); live quote overlay from MT5 bridge"}
+                "source": "Yahoo Finance public chart endpoint (unofficial) plus MT5 live forming candles"}
