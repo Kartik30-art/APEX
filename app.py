@@ -309,6 +309,9 @@ class Handler(BaseHTTPRequestHandler):
             ledger=PaperLedger(APEXStore().path)
             body=json.dumps(ledger.summary(),allow_nan=False).encode()
             self._send(200,"application/json",body)
+        elif path == "/api/agent/settings":
+            agent = _get_agent()
+            body = json.dumps({"settings": agent.settings(), "market_choices": __import__("apex.autonomous", fromlist=["MARKET_CHOICES"]).MARKET_CHOICES}, allow_nan=False).encode()
         elif path == "/api/agent/status":
             body = json.dumps(_get_agent().snapshot(), allow_nan=False).encode()
             self._send(200, "application/json", body)
@@ -340,7 +343,14 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload,dict):
                 raise ValueError("JSON request body must be an object")
-            if path == "/api/agent/funds":
+            if path == "/api/agent/settings":
+                result = _get_agent().set_settings(payload.get("symbol", ""), payload.get("duration_seconds", 600))
+            elif path == "/api/agent/tick":
+                result = _get_agent().add_tick(payload.get("symbol", ""), payload.get("bid", ""), payload.get("ask", ""), payload.get("timestamp"))
+            elif path.startswith("/api/agent/trades/") and path.endswith("/close"):
+                trade_id = path.split("/")[-2]
+                result = _get_agent().close_trade(trade_id, payload.get("exit_price", ""), payload.get("reason", "duration completed by MT5 demo bridge"))
+            elif path == "/api/agent/funds":
                 result = _get_agent().add_demo_funds(str(payload.get("amount", "")))
             elif path == "/api/paper/trades":
                 from apex.paper import PaperLedger
