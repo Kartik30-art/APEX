@@ -2,63 +2,173 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APEX · Model Execution Chart</title>
+<title>APEX · Demo Trading Terminal</title>
 <style>
-:root{color-scheme:dark;--bg:#080c14;--panel:#111a28;--line:#26364b;--muted:#93a4bb;--text:#edf3fc;--mint:#75e0bd;--amber:#e9bd6d}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1b3551 0,transparent 50%),var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,sans-serif}
-main{max-width:1200px;margin:auto;padding:24px 18px}.head{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-size:22px;font-weight:850;letter-spacing:.22em}.brand i{color:var(--mint);font-style:normal}.status{color:var(--mint);font-size:11px;letter-spacing:.1em}
-.panel{background:linear-gradient(145deg,#151f30,var(--panel));border:1px solid var(--line);border-radius:15px;padding:18px;margin-top:16px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.pair{font-size:18px;font-weight:750}.hint,.note{color:var(--muted);font-size:12px}canvas{width:100%;height:min(62vh,560px);min-height:300px;display:block;background:#0b1320;border-radius:10px;border:1px solid #1d2a3c;margin-top:12px}
-.funding{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.funding input{width:180px;background:#0b1320;color:var(--text);border:1px solid var(--line);padding:11px;border-radius:8px;font-size:15px}button{background:var(--mint);color:#06130f;border:0;padding:11px 16px;border-radius:8px;font-weight:750;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.note{margin-top:9px}
-@media(max-width:520px){main{padding:16px 10px}.panel{padding:12px}canvas{min-height:260px;height:52vh}.status{font-size:9px}}
+:root{color-scheme:dark;--bg:#080d16;--panel:#111b2b;--panel2:#0d1624;--line:#26374e;--muted:#94a6bd;--text:#eff5ff;--mint:#73dfb9;--red:#ff7f8b;--amber:#f1c779;--blue:#91adff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -30%,#1c3652 0,transparent 48%),var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1320px;margin:auto;padding:24px 22px 42px}.head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.brand{font-size:24px;font-weight:900;letter-spacing:.22em}.brand i{font-style:normal;color:var(--mint)}.headright{display:flex;align-items:center;gap:10px}.pill{border:1px solid #397e6c;background:#10271f;color:var(--mint);padding:6px 11px;border-radius:99px;font-size:11px;font-weight:750;letter-spacing:.08em}.light{width:7px;height:7px;display:inline-block;border-radius:50%;background:var(--amber);margin-right:7px}.light.good{background:var(--mint);box-shadow:0 0 9px #73dfb988}.light.bad{background:var(--red)}
+h1{font-size:clamp(25px,4vw,36px);line-height:1.15;margin:32px 0 5px;letter-spacing:-.035em}.sub{color:var(--muted);margin:0 0 20px}.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(280px,.82fr);gap:16px;align-items:start}.panel{background:linear-gradient(145deg,#152135,var(--panel));border:1px solid var(--line);border-radius:16px;padding:17px;min-width:0}.panel+.panel{margin-top:15px}.panelhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:800}.marketname{font-size:20px;font-weight:800;margin-top:2px}.hint{font-size:12px;color:var(--muted)}.badge{font-size:10px;padding:5px 9px;border-radius:99px;background:#172b26;color:var(--mint);border:1px solid #305e51}
+canvas{width:100%;height:480px;display:block;background:#0a1320;border:1px solid #1e2d42;border-radius:10px;margin-top:14px}.chartfoot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:9px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.metric{padding:13px;border:1px solid var(--line);border-radius:12px;background:#0c1523;min-width:0}.metric .val{font-size:20px;font-weight:800;margin-top:4px;overflow-wrap:anywhere}.positive{color:var(--mint)}.negative{color:var(--red)}
+h2{font-size:14px;margin:0 0 12px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field{min-width:0}.field.full{grid-column:1/-1}label{display:block;color:var(--muted);font-size:11px;font-weight:650;margin-bottom:5px}select,input{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#091321;color:var(--text);font:inherit;min-width:0}select:focus,input:focus{outline:1px solid var(--mint);border-color:var(--mint)}
+button{border:0;border-radius:9px;padding:10px 14px;background:var(--mint);color:#06150f;font-weight:800;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.btnfull{width:100%;margin-top:10px}.fundrow{display:grid;grid-template-columns:1fr auto;gap:8px}.notice{padding:10px 12px;border:1px solid #605033;background:#241e14;color:#e8d3a6;border-radius:10px;font-size:11px;margin-top:11px}
+.statusline{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.trade{border:1px solid var(--line);border-radius:11px;background:#0c1523;padding:12px;margin-top:9px}.tradehead{display:flex;justify-content:space-between;gap:8px;align-items:center}.sidebuy{color:var(--mint);font-weight:800}.sidesell{color:var(--red);font-weight:800}.tradegrid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-top:8px}.tradegrid span{color:var(--muted);font-size:11px}.tradegrid b{display:block;color:var(--text);font-size:12px}.empty{border:1px dashed #34455c;padding:16px;border-radius:10px;color:var(--muted);font-size:12px;text-align:center}
+.events{max-height:210px;overflow:auto}.event{padding:8px 0;border-bottom:1px solid #25344a;font-size:11px}.event:last-child{border-bottom:0}.event time{display:block;color:var(--muted);font-size:10px}
+.small{color:var(--muted);font-size:11px}.footnote{margin-top:16px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#0b1421;color:var(--muted);font-size:11px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}canvas{height:390px}}@media(max-width:560px){main{padding:16px 11px 30px}.panel{padding:13px}.metrics{grid-template-columns:1fr 1fr}.metric:last-child{grid-column:1/-1}.controls{grid-template-columns:1fr}canvas{height:300px}.headright{gap:5px}.brand{font-size:20px}}
 </style>
 </head>
 <body><main>
-<header class="head"><div class="brand">APEX<i>.</i></div><div class="status">MODEL-ONLY · DEMO EXECUTION</div></header>
+<header class="head"><div class="brand">APEX<i>.</i></div><div class="headright"><span class="pill">DEMO ONLY · NO LIVE TRADING</span></div></header>
+<h1>AI-assisted demo terminal</h1>
+<p class="sub">Choose a market and holding time. Watch signals and MT5 demo execution from one screen.</p>
+<div class="layout">
+<div>
 <section class="panel">
- <div class="toolbar"><div><div class="hint">MODEL-SELECTED MARKET</div><div class="pair" id="pair">Waiting for model…</div></div><div class="hint" id="marketState">Loading model chart</div></div>
- <canvas id="chart" width="1400" height="620" aria-label="Candlestick chart used by the autonomous demo model"></canvas>
- <div class="hint" id="chartMeta">The model chooses the market. This chart follows its current selection automatically.</div>
+ <div class="panelhead">
+  <div><div class="eyebrow">SELECTED MARKET · BROKER QUOTE OVERLAY</div><div class="marketname" id="marketTitle">EUR/USD</div><div class="hint" id="quoteLine">Waiting for MT5 quote…</div></div>
+  <span class="badge" id="chartStatus"><span class="light"></span>Starting</span>
+ </div>
+ <canvas id="chart" width="1500" height="620" aria-label="Candlestick chart with EMA overlays and latest MT5 quote"></canvas>
+ <div class="chartfoot"><span class="hint" id="chartInfo">Candles: 15-minute interval · awaiting market data</span><span class="hint" id="chartSource">MT5 quote: not received</span></div>
+</section>
+<div class="metrics">
+ <div class="metric"><div class="eyebrow">VIRTUAL BALANCE</div><div class="val" id="balance">—</div><div class="small">Demo account units</div></div>
+ <div class="metric"><div class="eyebrow">DEMO EQUITY</div><div class="val" id="equity">—</div><div class="small">Balance + unrealized P&amp;L</div></div>
+ <div class="metric"><div class="eyebrow">UNREALIZED P&amp;L</div><div class="val" id="unrealized">—</div><div class="small">Paper model estimate</div></div>
+</div>
+<section class="panel">
+ <div class="panelhead"><h2>Open demo trade</h2><span class="hint" id="openCount">0 open</span></div>
+ <div id="openTrades" class="empty">No open APEX paper positions.</div>
 </section>
 <section class="panel">
- <div class="hint">VIRTUAL DEMO FUNDS</div>
- <div class="funding" style="margin-top:10px"><input id="fundAmount" type="number" min="1" max="100000000" step="1" value="5000" aria-label="Amount of virtual demo funds"><button id="fundButton">Confirm demo funds</button></div>
- <div class="note" id="fundMessage">Enter an amount and confirm. This adds virtual funds only; no payment or real currency is involved.</div>
+ <div class="panelhead"><h2>Recent trade history</h2><span class="hint">Latest closed trades</span></div>
+ <div id="closedTrades"><div class="empty">No closed trades yet.</div></div>
 </section>
+</div>
+<aside>
+<section class="panel">
+ <h2>Trading controls</h2>
+ <div class="controls">
+  <div class="field full"><label for="market">MARKET</label><select id="market"></select><div class="small" id="marketHelp">The signal engine scans the selected market.</div></div>
+  <div class="field full"><label for="duration">TRADE HOLDING TIME</label><select id="duration"><option value="5">5 seconds</option><option value="600">10 minutes</option><option value="86400">1 day</option></select><div class="small">The bridge closes an MT5 demo position after its selected holding time, subject to connection and broker execution.</div></div>
+ </div>
+ <button class="btnfull" id="saveSettings">Save trading settings</button>
+ <div class="statusline"><span class="hint">Settings status</span><b id="settingsState" class="hint">Loading…</b></div>
+</section>
+<section class="panel">
+ <h2>Add virtual demo funds</h2>
+ <div class="fundrow"><input id="fundAmount" type="number" min="1" max="100000000" step="1" value="5000" aria-label="Amount of virtual demo funds"><button id="fundButton">Add funds</button></div>
+ <div class="small" id="fundMessage" style="margin-top:9px">Virtual funds only. No payment or real money is involved.</div>
+ <div class="notice">This amount changes APEX's internal paper-trading balance. It does not change the MT5 broker demo balance.</div>
+</section>
+<section class="panel">
+ <div class="panelhead"><h2>Connections</h2><span class="hint" id="bridgeStatus">Checking…</span></div>
+ <div class="statusline"><span class="hint">APEX cloud agent</span><b id="agentStatus">—</b></div>
+ <div class="statusline"><span class="hint">MT5 demo bridge</span><b id="mt5Status">Waiting</b></div>
+ <div class="statusline"><span class="hint">Signal model</span><b>EMA / RSI rules</b></div>
+ <p class="small">The current signal engine is rule-based, not a trained ML model. Keep MT5 and the bridge running for demo execution.</p>
+</section>
+<section class="panel">
+ <h2>Activity</h2>
+ <div id="events" class="events"><div class="small">No activity yet.</div></div>
+</section>
+</aside>
+</div>
+<div class="footnote"><b>Important data and execution limits:</b> The candle series comes from Yahoo Finance's unofficial 15-minute endpoint and may be delayed. The bridge supplies a live broker bid/ask overlay and mirrors eligible APEX positions to MT5 DEMO only. 5-second holding time is experimental and depends on the Windows bridge's polling interval, internet connectivity and broker execution; it is not guaranteed to close at exactly 5.000 seconds. Gold (XAU/USD) is listed but disabled until the broker-specific gold feed is mapped and tested. No live-money trading is enabled.</div>
 </main>
 <script>
-const $=id=>document.getElementById(id);let activeSymbol='',lastBars=[];
-function drawChart(bars){
- const c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
- if(!bars||bars.length<2){ctx.fillStyle='#93a4bb';ctx.font='22px sans-serif';ctx.fillText('Waiting for fresh market candles',28,48);return;}
- const vals=bars.map(x=>Number(x.close)),all=bars.flatMap(x=>[Number(x.high),Number(x.low)]),min=Math.min(...all),max=Math.max(...all),pad=(max-min)*.12||.0001,lo=min-pad,hi=max+pad;
- const y=v=>24+(hi-v)/(hi-lo)*(h-58),step=(w-90)/(bars.length-1),body=Math.max(2,Math.min(10,step*.62));
- ctx.strokeStyle='#223249';ctx.lineWidth=1;
- for(let i=0;i<5;i++){const gy=24+i*(h-58)/4;ctx.beginPath();ctx.moveTo(68,gy);ctx.lineTo(w-12,gy);ctx.stroke();ctx.fillStyle='#8394aa';ctx.font='13px sans-serif';ctx.fillText((hi-(hi-lo)*i/4).toFixed(5),5,gy+4);}
- bars.forEach((b,i)=>{const x=68+i*step,o=Number(b.open),cl=Number(b.close);ctx.strokeStyle=cl>=o?'#75e0bd':'#ff7d87';ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(x,y(Number(b.high)));ctx.lineTo(x,y(Number(b.low)));ctx.stroke();ctx.fillRect(x-body/2,Math.min(y(o),y(cl)),body,Math.max(1,Math.abs(y(o)-y(cl))));});
- function ema(period){const alpha=2/(period+1);let v=vals[0];return vals.map((x,i)=>{if(i)v=alpha*x+(1-alpha)*v;return v;});}
- for(const [p,color] of [[9,'#f2c66d'],[21,'#8ba9ff']]){const a=ema(p);ctx.beginPath();a.forEach((v,i)=>{const x=68+i*step,yy=y(v);i?ctx.lineTo(x,yy):ctx.moveTo(x,yy)});ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();}
- ctx.font='14px sans-serif';ctx.fillStyle='#f2c66d';ctx.fillText('EMA 9',78,18);ctx.fillStyle='#8ba9ff';ctx.fillText('EMA 21',150,18);
+const $=id=>document.getElementById(id);
+let activeSymbol="EUR/USD",latestStatus=null,lastChart=null,refreshBusy=false;
+const fmt=x=>{const n=Number(x);return Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—"};
+const when=x=>{const d=new Date(x);return Number.isNaN(d.getTime())?"":d.toLocaleTimeString();};
+function setText(id,value){$(id).textContent=value;}
+function renderMarkets(choices,selected){
+ const el=$("market");const old=el.value;el.innerHTML="";
+ for(const item of choices||[]){
+  const opt=document.createElement("option");opt.value=item.symbol;opt.textContent=item.enabled?item.label:item.label+" — coming soon";opt.disabled=!item.enabled;el.appendChild(opt);
+ }
+ if(selected)el.value=selected;
+ if(!el.value&&old)el.value=old;
 }
+function drawChart(data){
+ const canvas=$("chart"),ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
+ ctx.clearRect(0,0,w,h);const bars=data?.bars||[],tick=data?.live_tick||null;
+ if(!bars.length){
+  ctx.fillStyle="#94a6bd";ctx.font="22px system-ui";ctx.fillText(tick?"Live MT5 quote received · waiting for candle history":"Waiting for market candles",28,48);
+  if(tick){ctx.fillStyle="#73dfb9";ctx.font="bold 28px system-ui";ctx.fillText("Bid "+fmt(tick.bid)+"   Ask "+fmt(tick.ask),28,100);}
+  return;
+ }
+ const lows=bars.map(b=>Number(b.low)),highs=bars.map(b=>Number(b.high));
+ if(tick){lows.push(Number(tick.bid));highs.push(Number(tick.ask));}
+ let lo=Math.min(...lows),hi=Math.max(...highs),pad=(hi-lo)*.12||Math.max(Math.abs(hi)*.0002,.0001);lo-=pad;hi+=pad;
+ const y=v=>22+(hi-v)/(hi-lo)*(h-58),step=(w-105)/(bars.length-1),body=Math.max(2,Math.min(11,step*.62));
+ ctx.strokeStyle="#23334a";ctx.lineWidth=1;ctx.font="13px system-ui";
+ for(let i=0;i<5;i++){const gy=22+i*(h-58)/4;ctx.beginPath();ctx.moveTo(75,gy);ctx.lineTo(w-10,gy);ctx.stroke();ctx.fillStyle="#8799b1";ctx.fillText((hi-(hi-lo)*i/4).toFixed(5),5,gy+4);}
+ bars.forEach((b,i)=>{const x=75+i*step,o=Number(b.open),c=Number(b.close);ctx.strokeStyle=c>=o?"#73dfb9":"#ff7f8b";ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(x,y(Number(b.high)));ctx.lineTo(x,y(Number(b.low)));ctx.stroke();ctx.fillRect(x-body/2,Math.min(y(o),y(c)),body,Math.max(1,Math.abs(y(o)-y(c))));});
+ const closes=bars.map(b=>Number(b.close));
+ for(const [period,color] of [[9,"#f1c779"],[21,"#91adff"]]){
+  let v=closes[0],alpha=2/(period+1);ctx.beginPath();closes.forEach((n,i)=>{if(i)v=alpha*n+(1-alpha)*v;const x=75+i*step; i?ctx.lineTo(x,y(v)):ctx.moveTo(x,y(v));});ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+ }
+ if(tick){const live=(Number(tick.bid)+Number(tick.ask))/2,yy=y(live);ctx.setLineDash([7,6]);ctx.strokeStyle="#73dfb9";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(75,yy);ctx.lineTo(w-8,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#73dfb9";ctx.font="bold 14px system-ui";ctx.fillText("MT5 "+live.toFixed(5),w-165,Math.max(18,yy-8));}
+ ctx.font="14px system-ui";ctx.fillStyle="#f1c779";ctx.fillText("EMA 9",82,16);ctx.fillStyle="#91adff";ctx.fillText("EMA 21",154,16);
+}
+function renderTrades(account){
+ const open=account?.open_trades||[],closed=account?.closed_trades||[];
+ setText("openCount",open.length+" open");
+ $("openTrades").innerHTML="";
+ if(!open.length){$("openTrades").className="empty";$("openTrades").textContent="No open APEX paper positions."; }
+ else{ $("openTrades").className=""; for(const t of open){
+  const node=document.createElement("div");node.className="trade";
+  const side=String(t.side||"").toLowerCase(),dur=Number(t.duration_seconds||600);
+  node.innerHTML='<div class="tradehead"><b>'+t.symbol+'</b><span class="'+(side==="buy"?"sidebuy":"sidesell")+'">'+side.toUpperCase()+'</span></div>'+
+   '<div class="tradegrid"><div><span>Entry price</span><b>'+fmt(t.entry_price)+'</b></div><div><span>Holding time</span><b>'+({5:"5 seconds",600:"10 minutes",86400:"1 day"}[dur]||dur+" sec")+'</b></div><div><span>Stop loss</span><b>'+fmt(t.stop_price)+'</b></div><div><span>Take profit</span><b>'+fmt(t.target_price)+'</b></div></div>'+
+   '<div class="small" style="margin-top:7px">Opened '+when(t.opened_at)+' · Demo paper trade</div>';
+  $("openTrades").appendChild(node);
+ }}
+ $("closedTrades").innerHTML="";
+ if(!closed.length){$("closedTrades").innerHTML='<div class="empty">No closed trades yet.</div>';}
+ else for(const t of closed.slice(0,6)){const n=document.createElement("div");n.className="trade";const pnl=Number(t.pnl||0);n.innerHTML='<div class="tradehead"><b>'+t.symbol+' · '+String(t.side).toUpperCase()+'</b><b class="'+(pnl>=0?"positive":"negative")+'">'+(pnl>=0?"+":"")+fmt(pnl)+'</b></div><div class="small">Entry '+fmt(t.entry_price)+' → Exit '+fmt(t.exit_price)+' · '+when(t.closed_at)+'</div>'; $("closedTrades").appendChild(n);}
+}
+function renderEvents(events){const root=$("events");root.innerHTML="";if(!events?.length){root.innerHTML='<div class="small">No activity yet.</div>';return;}for(const e of events.slice(0,12)){const n=document.createElement("div");n.className="event";const t=document.createElement("time");t.textContent=when(e.time)+" · "+(e.type||"event");const b=document.createElement("div");b.textContent=e.message||"";n.append(t,b);root.appendChild(n);}}
 async function loadChart(symbol){
- if(!symbol)return;activeSymbol=symbol;$('pair').textContent=symbol;$('marketState').textContent='Loading model-selected chart…';
- try{const r=await fetch('/api/agent/chart?symbol='+encodeURIComponent(symbol));const d=await r.json();if(!r.ok)throw Error(d.error||'Chart unavailable');lastBars=d.bars||[];drawChart(lastBars);const b=lastBars.at(-1);$('marketState').textContent=b?'Model chart active':'Waiting for candles';$('chartMeta').textContent=b?'Last completed candle: '+new Date(b.timestamp).toLocaleString()+' · Close: '+Number(b.close).toFixed(5)+' · '+d.interval:'No completed candles available for '+symbol+'.';}
- catch(e){lastBars=[];drawChart([]);$('marketState').textContent='Market data unavailable';$('chartMeta').textContent=e.message;}
+ try{const r=await fetch("/api/agent/chart?symbol="+encodeURIComponent(symbol));const d=await r.json();if(!r.ok)throw Error(d.error||"Chart unavailable");lastChart=d;drawChart(d);const t=d.live_tick;setText("chartSource",t?"MT5 quote "+when(t.timestamp):"MT5 quote: waiting for bridge");if(t)setText("quoteLine","Bid "+fmt(t.bid)+" · Ask "+fmt(t.ask)+" · "+when(t.timestamp));else setText("quoteLine","Waiting for MT5 broker quote…");setText("chartInfo",(d.interval||"15m")+" candles · "+(d.bars?.length||0)+" completed bars · source: Yahoo Finance");setText("chartStatus",t?"BROKER QUOTE LIVE":"Chart / quote status");$("chartStatus").innerHTML='<span class="light '+(t?"good":"")+'"></span>'+(t?"MT5 quote live":"Waiting");}
+ catch(e){setText("chartInfo",e.message);}
 }
-function chooseModelMarket(s){
- const account=s.account||{},positions=account.open_trades||[],ranked=s.ranked_assets||[];
- const chosen=positions[0]?.symbol||ranked.find(x=>x.signal==='buy'||x.signal==='sell')?.symbol||ranked[0]?.symbol||s.watchlist?.[0]||'';
- if(chosen&&chosen!==activeSymbol)loadChart(chosen);
- if(!chosen){$('pair').textContent='Waiting for model';$('marketState').textContent=s.message||'No market selected';}
+async function refresh(){
+ if(refreshBusy)return;refreshBusy=true;
+ try{
+  const r=await fetch("/api/agent/status");const s=await r.json();if(!r.ok)throw Error(s.error||"APEX unavailable");latestStatus=s;
+  renderMarkets(s.market_choices,s.settings?.selected_symbol||"EUR/USD");
+  const selected=s.settings?.selected_symbol||"EUR/USD";activeSymbol=selected;
+  if($("duration").value!==String(s.settings?.duration_seconds||600)&&!$("duration").dataset.edited)$("duration").value=String(s.settings?.duration_seconds||600);
+  $("marketTitle").textContent=selected;
+  const a=s.account||{};setText("balance",fmt(a.balance));setText("equity",fmt(a.equity));setText("unrealized",fmt(a.unrealized_pnl));
+  const u=Number(a.unrealized_pnl||0);$("unrealized").className="val "+(u>=0?"positive":"negative");
+  renderTrades(a);renderEvents(s.events);
+  setText("agentStatus",s.state||"starting");setText("settingsState","Saved · "+(s.settings?.duration_label||"10 minutes"));
+  const ticks=s.live_ticks||{},tick=ticks[selected];const fresh=tick&&(Date.now()-new Date(tick.timestamp).getTime()<12000);
+  setText("mt5Status",fresh?"Connected · live quote":"Waiting for MT5 tick");
+  setText("bridgeStatus",fresh?"Bridge online":"Bridge offline / idle");
+  await loadChart(selected);
+ }catch(e){setText("agentStatus","Unavailable");setText("chartInfo",e.message);}
+ finally{refreshBusy=false;}
 }
-async function refresh(){try{const r=await fetch('/api/agent/status');const s=await r.json();if(!r.ok)throw Error(s.error||'Agent unavailable');chooseModelMarket(s);}catch(e){$('marketState').textContent=e.message;}}
-$('fundButton').addEventListener('click',async()=>{
- const raw=$('fundAmount').value,amount=Number(raw);
- if(!Number.isFinite(amount)||amount<=0||amount>100000000){$('fundMessage').textContent='Enter a valid amount between 1 and 100,000,000.';return;}
- if(!window.confirm('Confirm adding '+amount.toLocaleString('en-US')+' virtual demo funds? No real money will move.'))return;
- $('fundButton').disabled=true;$('fundMessage').textContent='Processing virtual-funds confirmation…';
- try{const r=await fetch('/api/agent/funds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:String(amount)})});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');$('fundMessage').textContent='Confirmed. Virtual demo funds added successfully.';}
- catch(e){$('fundMessage').textContent='Not added: '+e.message;}
- finally{$('fundButton').disabled=false;}
+$("duration").addEventListener("change",()=>{$("duration").dataset.edited="1";});
+$("market").addEventListener("change",()=>{$("settingsState").textContent="Unsaved market change";});
+$("saveSettings").addEventListener("click",async()=>{
+ const b=$("saveSettings");b.disabled=true;setText("settingsState","Saving…");
+ try{const r=await fetch("/api/agent/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:$("market").value,duration_seconds:Number($("duration").value)})});const d=await r.json();if(!r.ok)throw Error(d.error||"Could not save settings");$("duration").dataset.edited="";setText("settingsState","Saved · "+d.duration_label);await refresh();}
+ catch(e){setText("settingsState","Not saved: "+e.message);}
+ finally{b.disabled=false;}
 });
-refresh();setInterval(refresh,10000);setInterval(()=>activeSymbol&&loadChart(activeSymbol),30000);
+$("fundButton").addEventListener("click",async()=>{
+ const amount=Number($("fundAmount").value);if(!Number.isFinite(amount)||amount<=0||amount>100000000){setText("fundMessage","Enter a valid positive amount.");return;}
+ if(!confirm("Add "+fmt(amount)+" virtual demo units to APEX? No real money will move."))return;
+ const b=$("fundButton");b.disabled=true;setText("fundMessage","Confirming virtual funds…");
+ try{const r=await fetch("/api/agent/funds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({amount:String(amount)})});const d=await r.json();if(!r.ok)throw Error(d.error||"Funds not added");setText("fundMessage","Virtual demo funds added. Updated balance: "+fmt(d.balance));await refresh();}
+ catch(e){setText("fundMessage","Not added: "+e.message);}
+ finally{b.disabled=false;}
+});
+refresh();setInterval(refresh,2500);
 </script></body></html>
