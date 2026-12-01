@@ -20,12 +20,17 @@ from typing import Any
 
 from apex.shadow import ShadowLedger
 
-WATCHLIST = {
-    "EURUSD=X": "EUR/USD",
-    "GBPUSD=X": "GBP/USD",
-    "AUDUSD=X": "AUD/USD",
-    "NZDUSD=X": "NZD/USD",
+MARKET_TICKERS = {
+    "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "AUD/USD": "AUDUSD=X",
+    "NZD/USD": "NZDUSD=X", "USD/JPY": "JPY=X", "USD/CHF": "CHF=X",
+    "USD/CAD": "CAD=X", "EUR/JPY": "EURJPY=X", "GBP/JPY": "GBPJPY=X",
+    "EUR/GBP": "EURGBP=X", "AUD/JPY": "AUDJPY=X",
 }
+WATCHLIST = {ticker: label for label, ticker in MARKET_TICKERS.items()}
+DURATIONS = {5: "5 seconds", 600: "10 minutes", 86400: "1 day"}
+MARKET_CHOICES = ([{"symbol": s, "label": s, "enabled": True} for s in MARKET_TICKERS]
+                  + [{"symbol": "XAU/USD", "label": "Gold (XAU/USD)", "enabled": False,
+                      "reason": "Gold needs a broker-specific MT5 feed mapping before the signal engine can trade it."}])
 INTERVAL = "15m"
 BAR_SECONDS = 900
 SCAN_SECONDS = max(120, int(os.getenv("APEX_AGENT_SCAN_SECONDS", "300")))
@@ -124,6 +129,7 @@ class AutonomousDemoAgent:
             "mode": "DEMO_ONLY", "live_trading_enabled": False,
         }
         self._events: list[dict] = []
+        self._live_ticks: dict[str, dict] = {}
         self._init_db()
         self.shadow = ShadowLedger(self.path)
 
@@ -147,13 +153,73 @@ class AutonomousDemoAgent:
                 quantity TEXT NOT NULL, entry_price TEXT NOT NULL, stop_price TEXT NOT NULL,
                 target_price TEXT NOT NULL, exit_price TEXT, status TEXT NOT NULL,
                 opened_at TEXT NOT NULL, closed_at TEXT, pnl TEXT NOT NULL DEFAULT '0',
-                reason TEXT NOT NULL
+                reason TEXT NOT NULL, duration_seconds INTEGER NOT NULL DEFAULT 86400
+            );
+            CREATE TABLE IF NOT EXISTS agent_settings (
+                id INTEGER PRIMARY KEY CHECK(id=1), selected_symbol TEXT NOT NULL,
+                duration_seconds INTEGER NOT NULL, updated_at TEXT NOT NULL
             );
             """)
+            trade_columns = {row["name"] for row in db.execute("PRAGMA table_info(agent_trades)")}
+            if "duration_seconds" not in trade_columns:
+                db.execute("ALTER TABLE agent_trades ADD COLUMN duration_seconds INTEGER NOT NULL DEFAULT 86400")
+            db.execute("INSERT OR IGNORE INTO agent_settings(id,selected_symbol,duration_seconds,updated_at) VALUES(1,?,?,?)",
+                       ("EUR/USD", 600, _now().isoformat()))
             db.execute(
                 "INSERT OR IGNORE INTO agent_account(id,starting_balance,balance,updated_at) VALUES(1,?,?,?)",
                 (str(STARTING_BALANCE), str(STARTING_BALANCE), _now().isoformat()),
             )
+
+    def settings(self) -> dict:
+        with self._connect() as db:
+            row = db.execute("SELECT selected_symbol,duration_seconds,updated_at FROM agent_settings WHERE id=1").fetchone()
+        duration = int(row["duration_seconds"])
+        return {"selected_symbol": row["selected_symbol"], "duration_seconds": duration,
+                "duration_label": DURATIONS.get(duration, "Custom"), "updated_at": row["updated_at"]}
+
+    def set_settings(self, symbol: str, duration_seconds: int) -> dict:
+        symbol = str(symbol).strip().upper()
+        if symbol not in MARKET_TICKERS:
+            raise ValueError("Selected market is not enabled for the current data feed")
+        try:
+            duration_seconds = int(duration_seconds)
+        except (TypeError, ValueError):
+            raise ValueError("Choose a supported trade duration")
+        if duration_seconds not in DURATIONS:
+            raise ValueError("Trade duration must be 5 seconds, 10 minutes or 1 day")
+        with self._connect() as db:
+            db.execute("UPDATE agent_settings SET selected_symbol=?,duration_seconds=?,updated_at=? WHERE id=1",
+                       (symbol, duration_seconds, _now().isoformat()))
+        self._event("settings", f"Selected {symbol}; holding duration {DURATIONS[duration_seconds]}.")
+        return self.settings()
+
+    def add_tick(self, symbol: str, bid: str, ask: str, timestamp: str | None = None) -> dict:
+        symbol = str(symbol).strip().upper()
+        if symbol not in MARKET_TICKERS:
+            raise ValueError("Tick symbol is not enabled")
+        bid_value, ask_value = Decimal(str(bid)), Decimal(str(ask))
+        if not bid_value.is_finite() or not ask_value.is_finite() or bid_value <= 0 or ask_value < bid_value:
+            raise ValueError("Tick bid/ask values are invalid")
+        stamp = timestamp or _now().isoformat()
+        parsed = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("Tick timestamp must include a timezone")
+        tick = {"symbol": symbol, "bid": str(bid_value), "ask": str(ask_value),
+                "mid": str((bid_value + ask_value) / 2), "timestamp": parsed.isoformat(), "source": "MT5 broker quote"}
+        with self._lock:
+            self._live_ticks[symbol] = tick
+        return tick
+
+    def close_trade(self, trade_id: str, exit_price: str, reason: str = "duration completed") -> dict:
+        price = Decimal(str(exit_price))
+        if not price.is_finite() or price <= 0:
+            raise ValueError("Exit price must be a finite positive number")
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM agent_trades WHERE id=? AND status='open'", (str(trade_id),)).fetchone()
+        if row is None:
+            raise ValueError("Open APEX demo trade was not found (it may already be closed)")
+        self._close(dict(row), float(price), str(reason)[:120])
+        return self.snapshot()["account"]
 
     def start(self):
         with self._lock:
@@ -251,12 +317,13 @@ class AutonomousDemoAgent:
                 "reason": reason, "bars": len(bars), "last_bar": bars[-1]["timestamp"]}
 
     def _maybe_open(self, ranked: list[dict]):
+        settings = self.settings()
         with self._connect() as db:
             exists = db.execute("SELECT 1 FROM agent_trades WHERE status='open' LIMIT 1").fetchone()
             account = db.execute("SELECT balance FROM agent_account WHERE id=1").fetchone()
         if exists:
             return
-        candidates = [x for x in ranked if x["signal"] in {"buy", "sell"}]
+        candidates = [x for x in ranked if x["symbol"] == settings["selected_symbol"] and x["signal"] in {"buy", "sell"}]
         if not candidates:
             return
         best = max(candidates, key=lambda x: x["score"])
@@ -277,17 +344,19 @@ class AutonomousDemoAgent:
         trade_id = uuid.uuid4().hex
         with self._connect() as db:
             db.execute("""INSERT INTO agent_trades
-                (id,symbol,side,quantity,entry_price,stop_price,target_price,status,opened_at,reason)
-                VALUES(?,?,?,?,?,?,?,'open',?,?)""",
+                (id,symbol,side,quantity,entry_price,stop_price,target_price,status,opened_at,reason,duration_seconds)
+                VALUES(?,?,?,?,?,?,?,'open',?,?,?)""",
                 (trade_id, best["symbol"], side, str(quantity), str(entry), str(stop), str(target),
-                 _now().isoformat(), best["reason"]))
+                 _now().isoformat(), best["reason"], settings["duration_seconds"]))
         self._event("trade_opened", f"DEMO {side.upper()} {best['symbol']} at {entry:.6f}; stop {stop:.6f}; target {target:.6f}", trade_id=trade_id)
 
     def scan_once(self) -> dict:
         ranked, errors = [], []
-        for ticker, label in WATCHLIST.items():
+        settings = self.settings()
+        ticker = next(t for label, t in MARKET_TICKERS.items() if label == settings["selected_symbol"])
+        for label, scan_ticker in [(settings["selected_symbol"], ticker)]:
             try:
-                ranked.append(self._scan_symbol(ticker, label))
+                ranked.append(self._scan_symbol(scan_ticker, label))
             except Exception as exc:
                 errors.append({"symbol": label, "error": f"{type(exc).__name__}: {exc}"})
                 # Surface a concise provider reason in the authenticated dashboard timeline.
@@ -298,7 +367,7 @@ class AutonomousDemoAgent:
         with self._lock:
             self._status.update({
                 "state": "running" if ranked else ("waiting_for_data" if errors else "scanning"),
-                "message": f"Scanned {len(ranked)} of {len(WATCHLIST)} assets",
+                "message": f"Scanned selected market {settings['selected_symbol']}" if ranked else f"No fresh data for {settings['selected_symbol']}",
                 "last_scan": _now().isoformat(), "ranked_assets": ranked,
                 "errors": errors, "source": "Yahoo Finance public chart endpoint (unofficial)",
                 "interval": INTERVAL, "scan_interval_seconds": SCAN_SECONDS,
@@ -335,13 +404,18 @@ class AutonomousDemoAgent:
             status["errors"] = list(status.get("errors", []))
             events = list(self._events)
         account = self._account()
+        with self._lock:
+            live_ticks = dict(self._live_ticks)
         return {**status, "account": account, "events": events,
+                "settings": self.settings(), "market_choices": MARKET_CHOICES, "live_ticks": live_ticks,
                 "shadow": self.shadow.summary(limit=50),
-                "watchlist": list(WATCHLIST.values()), "live_trading_enabled": False}
+                "watchlist": list(MARKET_TICKERS.keys()), "live_trading_enabled": False}
 
     def chart(self, symbol: str):
-        if symbol not in WATCHLIST.values():
-            raise ValueError("Symbol is not in the agent watchlist")
+        if symbol not in MARKET_TICKERS:
+            raise ValueError("Symbol is not in the enabled market list")
         bars = self._bars.get(symbol, [])
-        return {"symbol": symbol, "interval": INTERVAL, "bars": bars,
-                "source": "Yahoo Finance public chart endpoint (unofficial)"}
+        with self._lock:
+            live_tick = self._live_ticks.get(symbol)
+        return {"symbol": symbol, "interval": INTERVAL, "bars": bars, "live_tick": live_tick,
+                "source": "Yahoo Finance public chart endpoint (unofficial); live quote overlay from MT5 bridge"}
