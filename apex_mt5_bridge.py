@@ -9,6 +9,7 @@ import getpass
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -30,6 +31,12 @@ def api_session(base_url: str, username: str, password: str) -> requests.Session
 
 def api_get(session: requests.Session, path: str):
     response = session.get(session.base_url + path, timeout=15)
+    response.raise_for_status()
+    return response.json()
+
+
+def api_post(session: requests.Session, path: str, payload: dict):
+    response = session.post(session.base_url + path, json=payload, timeout=15)
     response.raise_for_status()
     return response.json()
 
@@ -135,6 +142,7 @@ def send_open(trade: dict):
     if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
         raise RuntimeError(f"MT5 order rejected: {result}; last_error={mt5.last_error()}")
     print(f"OPENED DEMO {side.upper()} {symbol} {volume} lots, ticket={result.order}")
+    return result.order
 
 
 def close_position(position):
@@ -159,6 +167,7 @@ def close_position(position):
     if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
         raise RuntimeError(f"MT5 close rejected: {result}; last_error={mt5.last_error()}")
     print(f"CLOSED DEMO {position.symbol}, ticket={position.ticket}")
+    return float(result.price or (tick.bid if is_buy else tick.ask))
 
 
 def main():
@@ -177,12 +186,39 @@ def main():
     print(f"Connected to DEMO account login={account.login}, server={account.server}, balance={account.balance}")
     print("APEX bridge active. Hard cap: 0.01 lots per mirrored position. Ctrl+C to stop.")
     seen_open: set[str] = set()
+    opened_at: dict[str, float] = {}
+    pending_server_closes: dict[str, float] = {}
+    last_tick_error = None
     try:
         while True:
             check_demo_account()  # Re-check demo status every poll.
             status = api_get(session, "/api/agent/status")
             acct = status.get("account") or {}
+            settings = status.get("settings") or {}
+            selected = str(settings.get("selected_symbol") or "EUR/USD")
+            duration_default = int(settings.get("duration_seconds") or 600)
             apex_open = {str(t["id"]): t for t in acct.get("open_trades", [])}
+
+            # Send the selected broker's live bid/ask to the dashboard for its quote overlay.
+            try:
+                live_symbol = mt5_symbol(selected)
+                live_tick = mt5.symbol_info_tick(live_symbol)
+                if live_tick is not None:
+                    stamp = datetime.fromtimestamp(
+                        (getattr(live_tick, "time_msc", 0) or int(live_tick.time * 1000)) / 1000,
+                        tz=timezone.utc
+                    ).isoformat()
+                    api_post(session, "/api/agent/tick", {
+                        "symbol": selected, "bid": str(live_tick.bid),
+                        "ask": str(live_tick.ask), "timestamp": stamp
+                    })
+                    last_tick_error = None
+            except Exception as exc:
+                message = str(exc)
+                if message != last_tick_error:
+                    print(f"LIVE QUOTE UNAVAILABLE for {selected}: {message}")
+                    last_tick_error = message
+
             # One APEX position at a time; mirror only trades not previously opened by this process.
             current = owned_positions()
             if not current and len(apex_open) == 1:
@@ -191,19 +227,49 @@ def main():
                     try:
                         send_open(trade)
                         seen_open.add(trade_id)
+                        opened_at[trade_id] = time.time()
                     except Exception as exc:
                         print(f"OPEN REJECTED {trade.get('symbol')}: {exc}")
-            # If APEX has closed a mirrored position, close only this bridge's MT5 position.
+
+            # Enforce the selected holding time from the confirmed MT5 position open.
             closed_ids = {str(t["id"]) for t in acct.get("closed_trades", [])}
             for pos in owned_positions():
-                # The order comment stores the APEX trade ID for exact close matching.
-                matched = next((tid for tid in closed_ids if tid[:20] in (pos.comment or "")), None)
-                if matched:
+                comment = pos.comment or ""
+                trade_id = next((tid for tid in apex_open if tid[:20] in comment), None)
+                if trade_id and trade_id in apex_open:
+                    trade = apex_open[trade_id]
+                    duration = int(trade.get("duration_seconds") or duration_default)
+                    start = opened_at.get(trade_id, float(getattr(pos, "time", time.time())))
+                    if time.time() - start >= duration:
+                        try:
+                            exit_price = close_position(pos)
+                            pending_server_closes[trade_id] = exit_price
+                            print(f"HOLDING TIME COMPLETE: {trade_id[:12]} after {duration}s")
+                        except Exception as exc:
+                            print(f"DURATION CLOSE FAILED {pos.ticket}: {exc}")
+                    continue
+                # APEX's SL/TP engine closed this paper trade; mirror that close.
+                matched_closed = next((tid for tid in closed_ids if tid[:20] in comment), None)
+                if matched_closed:
                     try:
                         close_position(pos)
                     except Exception as exc:
                         print(f"CLOSE FAILED {pos.ticket}: {exc}")
-            time.sleep(POLL_SECONDS)
+
+            # Reconcile timed MT5 closes back to the APEX paper ledger so it can continue trading.
+            for trade_id, exit_price in list(pending_server_closes.items()):
+                try:
+                    api_post(session, f"/api/agent/trades/{trade_id}/close", {
+                        "exit_price": str(exit_price),
+                        "reason": "selected holding duration completed on MT5 demo"
+                    })
+                    pending_server_closes.pop(trade_id, None)
+                    print(f"APEX PAPER TRADE CLOSED: {trade_id[:12]}")
+                except Exception as exc:
+                    print(f"WAITING TO SYNC MT5 CLOSE {trade_id[:12]}: {exc}")
+
+            # One-second polling is used for 5-second trades; longer durations poll every 5s.
+            time.sleep(1 if duration_default == 5 else POLL_SECONDS)
     except KeyboardInterrupt:
         print("Bridge stopped by user. Existing MT5 demo positions are left protected by broker SL/TP.")
     finally:
